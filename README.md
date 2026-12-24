@@ -4,7 +4,7 @@ Invoicing and crew pay for small trade businesses. When a customer pays, Talang 
 
 "Talang" is Indonesian for a roof gutter. It catches what comes down and leads it to the right place.
 
-A portfolio project built with MongoDB, Express, React and Node.js, in TypeScript. The business, the people and the money in it are invented.
+A portfolio project by **Vivaldi Rasyid**, built with MongoDB, Express, React and Node.js, in TypeScript. You can reach me on [LinkedIn](https://www.linkedin.com/in/mvivaldirasyid/). The business, the people and the money in it are invented.
 
 **Live demo:** https://talangporto.vercel.app (choose **Open the demo**, no account needed)
 

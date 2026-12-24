@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatMoney, splitPayment } from '../../../shared/money.ts';
 import { api, useAction, useApi } from '../api.ts';
-import { TopBar } from '../shell.tsx';
+import { Footer, TopBar } from '../shell.tsx';
 import { Tanks } from '../tanks.tsx';
 import { Money, Problem, useTitle } from '../ui.tsx';
 
@@ -74,7 +74,7 @@ export function Home() {
           </div>
         </section>
       </main>
-      <footer className="page foot"><p>A portfolio project. The business, the people and the money are invented, and nothing here is tax advice.</p><p><Link to="/api-reference">API reference</Link></p></footer>
+      <Footer />
     </>
   );
 }

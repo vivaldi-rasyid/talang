@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useApi } from '../api.ts';
-import { TopBar } from '../shell.tsx';
+import { Footer, TopBar } from '../shell.tsx';
 import { Loading, useTitle } from '../ui.tsx';
 
 type Spec = { paths: Record<string, Record<string, { summary: string; 'x-access': string; requestBody?: { content: { 'application/json': { schema: unknown } } } }>> };
@@ -20,6 +20,7 @@ export default function Reference() {
           return <li key={method + path}>{schema ? <details><summary>{row}</summary><pre tabIndex={0}>{JSON.stringify(schema, (k, v) => (k === '$schema' ? undefined : v), 2)}</pre></details> : <div className="flat">{row}</div>}</li>;
         }))}</ul> : <Loading query={query} />}
       </main>
+      <Footer />
     </>
   );
 }

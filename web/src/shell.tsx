@@ -17,6 +17,16 @@ export const TopBar = ({ children }: { children: ReactNode }) => (
   <header className="main-pipe"><div className="page main-in"><Logo /><nav className="wide-nav always" aria-label="Main">{children}</nav></div></header>
 );
 
+export const Footer = () => (
+  <footer className="page foot">
+    <div>
+      <p className="maker">Designed and built by Vivaldi Rasyid</p>
+      <p className="foot-links"><a href="https://www.linkedin.com/in/mvivaldirasyid/">Contact me on LinkedIn</a><a href="https://github.com/vivaldi-rasyid/talang">Code on GitHub</a><Link to="/api-reference">API reference</Link></p>
+    </div>
+    <p className="fine">A portfolio project. The business, the people and the money are invented, and nothing here is tax advice.</p>
+  </footer>
+);
+
 const pages: { to: string; name: string; needs: Permission }[] = [
   { to: '/app', name: 'Overview', needs: 'overview.read' },
   { to: '/app/hours', name: 'Hours and pay', needs: 'hours.own' },
@@ -70,6 +80,7 @@ export function Shell() {
         <Problem error={viewAs.error ?? leave.error} />
         <Suspense fallback={<p className="loading" role="status">Loading</p>}><Outlet key={me.data.memberId} /></Suspense>
       </main>
+      <Footer />
     </>
   );
 }
