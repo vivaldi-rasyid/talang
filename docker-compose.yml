@@ -1,0 +1,63 @@
+# The whole system on your machine: docker compose up --build, then http://localhost:3200
+# The secrets below are for local use only. A real deployment sets its own.
+name: talang
+
+x-node: &node
+  build: { context: ., target: runtime }
+  image: talang:local
+  restart: unless-stopped
+  init: true
+
+services:
+  mongo:
+    image: mongo:8
+    # Transactions need a replica set, so this is a replica set of one.
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.5"]
+    ports: ["127.0.0.1:27018:27017"]
+    volumes: ["mongo:/data/db"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }; if (!db.hello().isWritablePrimary) quit(1)"
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  kran:
+    <<: *node
+    command: ["node", "kran/main.ts"]
+    environment:
+      NODE_ENV: production
+      PORT: "3202"
+      MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0
+      KRAN_PUBLIC_URL: http://localhost:3202
+      KRAN_KEY: local-only-key
+      KRAN_WEBHOOK_SECRET: local-only-webhook-secret
+      MERCHANT_WEBHOOK_URL: http://talang:3200/api/webhooks/kran
+      MERCHANT_RETURN_ORIGIN: http://localhost:3200
+    ports: ["127.0.0.1:3202:3202"]
+    depends_on: { mongo: { condition: service_healthy } }
+
+  talang:
+    <<: *node
+    command: ["node", "server/main.ts"]
+    environment:
+      NODE_ENV: production
+      PORT: "3200"
+      MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0
+      PUBLIC_URL: http://localhost:3200
+      KRAN_URL: http://kran:3202
+      KRAN_KEY: local-only-key
+      KRAN_WEBHOOK_SECRET: local-only-webhook-secret
+      INTERNAL_SECRET: local-only-internal-secret
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    ports: ["127.0.0.1:3200:3200"]
+    depends_on: { mongo: { condition: service_healthy } }
+
+volumes:
+  mongo:
