@@ -1,5 +1,5 @@
-import '@fontsource-variable/sofia-sans';
-import '@fontsource-variable/sofia-sans-condensed';
+import '@fontsource-variable/funnel-display';
+import '@fontsource-variable/funnel-sans';
 import './style.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, StrictMode, Suspense } from 'react';

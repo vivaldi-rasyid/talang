@@ -20,11 +20,14 @@ export default function Overview() {
 
   return (
     <>
-      <div className="head">
-        <div><h1><Money cents={safeCents} /> is safe to spend</h1><p className="lede">{short + taxShortCents === 0 && 'Tax and wages are already set aside. '}{receivableCents > 0 && <>Customers still owe you <Money cents={receivableCents} />.</>}</p></div>
-        {mayMove && <button className="btn quiet" onClick={() => setMoving(true)}>Move money</button>}
+      <div className="feed">
+        <div className="head">
+          <h1><Money cents={safeCents} /> is safe to spend</h1>
+          {mayMove && <button className="btn quiet" onClick={() => setMoving(true)}>Move money</button>}
+        </div>
+        <p className="lede"><Money cents={last30.paidCents} /> came in over 30 days. {short + taxShortCents === 0 && 'Tax and wages are already set aside. '}{receivableCents > 0 && <>Customers still owe you <Money cents={receivableCents} />.</>}</p>
       </div>
-      <Tanks levels={{ tax: tanks.tax, wages: tanks.wages, free: tanks.free }} marks={{ tax: taxDueCents, wages: wagesDueCents }} inflow={`${formatMoney(last30.paidCents)} came in over 30 days`} />
+      <Tanks levels={{ tax: tanks.tax, wages: tanks.wages, free: tanks.free }} marks={{ tax: taxDueCents, wages: wagesDueCents }} />
       {short > 0 && <p className="notice">The crew has earned <Money cents={short} /> more than the wages tank holds, so that much of yours isn’t safe to spend yet. The tank fills when a customer pays{mayMove ? ', or you can move money into it.' : '.'} <Link to="/app/pay">See crew pay</Link></p>}
       {taxShortCents > 0 && <p className="notice">The tax tank is <Money cents={taxShortCents} /> short of the tax you’ve collected.</p>}
       {tanks.held > 0 && <p className="notice"><Money cents={tanks.held} /> came in that no invoice was waiting for. It’s held apart to give back.</p>}

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { can, type Permission } from '../../shared/roles.ts';
 import { api, useAction, useMe, type Me } from './api.ts';
@@ -7,9 +7,14 @@ import { Loading, Problem } from './ui.tsx';
 
 export const Logo = ({ to = '/' }: { to?: string }) => (
   <Link to={to} className="logo">
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M2 12 16 2l14 10z" fill="currentColor" /><path d="M3 13h26v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" className="zinc" /><path d="M8 20h3v9H8zM14.500 20h3v6h-3zM21 20h3v10h-3z" className="drip" /></svg>
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M2 1h6v23h2v6H7a5 5 0 0 1-5-5z" fill="currentColor" /><path d="M10 4h9v6h-9z" className="tax" /><path d="M10 14h13v6H10z" className="wages" /><path d="M10 24h20v6H10z" className="free" /></svg>
     Talang
   </Link>
+);
+
+/** The main pipe. It runs along the top of every page, and on the overview a branch comes down from it. */
+export const TopBar = ({ children }: { children: ReactNode }) => (
+  <header className="main-pipe"><div className="page main-in"><Logo /><nav className="wide-nav always" aria-label="Main">{children}</nav></div></header>
 );
 
 const pages: { to: string; name: string; needs: Permission }[] = [
@@ -45,15 +50,7 @@ export function Shell() {
   return (
     <>
       <a href="#main" className="skip">Skip to content</a>
-      <header className="roof">
-        <div className="page roof-in">
-          <Logo to={homeOf(me.data)} />
-          <nav aria-label="Main" className="wide-nav">{links}</nav>
-          <details className="menu" ref={menu}><summary>Menu</summary><nav aria-label="Main">{links}</nav></details>
-        </div>
-      </header>
-      <div className="tiles" aria-hidden="true" />
-      <div className="page demo-bar">
+      <div className="demo-bar"><div className="page">
         <p>{me.data.business.name}, an invented business</p>
         <label>View as{' '}
           <select value={me.data.memberId} disabled={viewAs.isPending} onChange={(e) => viewAs.mutate(e.target.value)}>
@@ -61,7 +58,14 @@ export function Shell() {
           </select>
         </label>
         <button className="link" onClick={() => leave.mutate()}>Leave demo</button>
-      </div>
+      </div></div>
+      <header className="main-pipe">
+        <div className="page main-in">
+          <Logo to={homeOf(me.data)} />
+          <nav aria-label="Main" className="wide-nav">{links}</nav>
+          <details className="menu" ref={menu}><summary>Menu</summary><nav aria-label="Main">{links}</nav></details>
+        </div>
+      </header>
       <main id="main" className="page" tabIndex={-1}>
         <Problem error={viewAs.error ?? leave.error} />
         <Suspense fallback={<p className="loading" role="status">Loading</p>}><Outlet key={me.data.memberId} /></Suspense>

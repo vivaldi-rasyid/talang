@@ -54,6 +54,8 @@ flowchart LR
 | `web/` | The React app |
 | `shared/` | Money, dates and permissions, used by both the server and the app |
 
+Why it looks the way it does is in [DESIGN.md](DESIGN.md).
+
 ## Decisions worth explaining
 
 **The ledger is the truth.** Every movement of money is a double-entry record ([`server/ledger.ts`](server/ledger.ts)). Balances are stored next to it for speed and change in the same transaction. The status page adds up every entry from the beginning and compares. Entries are never edited: voiding an invoice writes the opposite entry.
