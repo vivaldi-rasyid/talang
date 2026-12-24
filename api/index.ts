@@ -35,6 +35,9 @@ async function start() {
   attachDatabasePool(kranDb.client);
   await prepareSchema(db.db);
   await queueSystemJobs(db);
+  // Every page asks the database several things in a row, so the two regions should be the same one.
+  const { tags } = await db.db.command({ hello: 1 });
+  log('info', 'talang is up', { functionRegion: process.env.VERCEL_REGION, databaseRegion: tags?.region });
 
   // Nothing keeps running between visits, so each visit also does the background work that is due.
   let last = 0;

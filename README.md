@@ -6,6 +6,8 @@ Invoicing and crew pay for small trade businesses. When a customer pays, Talang 
 
 A portfolio project built with MongoDB, Express, React and Node.js, in TypeScript. The business, the people and the money in it are invented.
 
+**Live demo:** https://talangporto.vercel.app (choose **Open the demo**, no account needed)
+
 ## Run it
 
 You need [Docker](https://www.docker.com/products/docker-desktop/).
