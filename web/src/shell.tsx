@@ -20,8 +20,8 @@ export const TopBar = ({ children }: { children: ReactNode }) => (
 export const Footer = () => (
   <footer className="page foot">
     <div>
-      <p className="maker">Designed and built by Vivaldi Rasyid</p>
-      <p className="foot-links"><a href="https://www.linkedin.com/in/mvivaldirasyid/">Contact me on LinkedIn</a><a href="https://github.com/vivaldi-rasyid/talang">Code on GitHub</a><Link to="/api-reference">API reference</Link></p>
+      <p className="maker">Talang is made by <a href="https://www.linkedin.com/in/mvivaldirasyid/">vivaldi-rasyid</a></p>
+      <p className="foot-links"><Link to="/api-reference">API reference</Link></p>
     </div>
     <p className="fine">A portfolio project. The business, the people and the money are invented, and nothing here is tax advice.</p>
   </footer>

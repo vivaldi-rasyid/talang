@@ -27,7 +27,7 @@ export default function Customer() {
       {/* While a payment is being confirmed there is no button that could start a second one. */}
       {payable && returned.state !== 'waiting' && returned.state !== 'slow' && <PayForm key={i.remainingCents} token={token!} remaining={i.remainingCents} />}
       <div className="sheet"><InvoiceTable {...i} />{i.note && <p className="bill-note">{i.note}</p>}</div>
-      <p className="soft">Made with Talang, a portfolio project by <a href="https://www.linkedin.com/in/mvivaldirasyid/">Vivaldi Rasyid</a>. The business is invented and no real money moves.</p>
+      <p className="soft">Made with Talang, a portfolio project by <a href="https://www.linkedin.com/in/mvivaldirasyid/">vivaldi-rasyid</a>. The business is invented and no real money moves.</p>
     </main>
   );
 }
