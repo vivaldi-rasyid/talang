@@ -3,7 +3,7 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "dist/web",
-  "regions": ["syd1"],
+  "regions": ["iad1"],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/kran/(.*)", "destination": "/api" },

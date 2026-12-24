@@ -90,7 +90,7 @@ Why it looks the way it does is in [DESIGN.md](DESIGN.md).
 The online demo runs on Vercel, with MongoDB Atlas. Both have a free plan.
 
 1. Import the repository in Vercel. `vercel.json` holds the build settings.
-2. In the project, open **Storage** and add **MongoDB Atlas**, in Sydney. That sets `MONGODB_URI`, the only setting it needs.
+2. In the project, open **Storage** and add **MongoDB Atlas**. That sets `MONGODB_URI`, the only setting it needs. Keep `regions` in `vercel.json` next to the database: the log line `talang is up` names both.
 3. Deploy again, then check it with `npm run smoke -- https://your-address`.
 
 Vercel has no process that keeps running, so there each visit also does the background work that is due. To run the two programs separately instead, use the image and the settings in `.env.example`.
