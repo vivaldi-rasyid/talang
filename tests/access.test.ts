@@ -92,3 +92,13 @@ test('the API reference lists every endpoint', async () => {
   const { body } = await visitor(url).get('/openapi.json');
   assert.equal(Object.values(body.paths).flatMap((p) => Object.keys(p as object)).length, routes.length);
 });
+
+test('the log never contains the secret part of a customer’s link', async () => {
+  const lines: string[] = [];
+  const system = await testSystem({}, (_level, message, fields) => lines.push(JSON.stringify({ message, ...fields })));
+  const secret = 'abcdefghijklmnopqrstuvwx';
+  assert.equal((await visitor(system.url).get(`/public/invoices/${secret}?ask=1`)).status, 404);
+  await visitor(system.url).get(`/public/invoices/${secret}/checkouts/nope`);
+  assert.ok(lines.some((l) => l.includes('/api/public/invoices/…')), lines.join('\n'));
+  assert.ok(!lines.some((l) => l.includes(secret)), lines.join('\n'));
+});

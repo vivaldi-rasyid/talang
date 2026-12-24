@@ -52,6 +52,7 @@ flowchart LR
 | `server/` | The API, the ledger and the background worker |
 | `kran/` | The payment service. Its own database, and no code shared with `server/` |
 | `web/` | The React app |
+| `api/` | The same two programs as one function, for the online demo on Vercel |
 | `shared/` | Money, dates and permissions, used by both the server and the app |
 
 Why it looks the way it does is in [DESIGN.md](DESIGN.md).
@@ -81,6 +82,16 @@ Why it looks the way it does is in [DESIGN.md](DESIGN.md).
 - All payments of one business update the same few balance documents, so they queue behind each other. That is fine for a small business and wrong for a marketplace.
 - Permissions are fixed per role. There are no custom roles.
 - Lists load up to 300 invoices without paging.
+
+## Putting it online
+
+The online demo runs on Vercel, with MongoDB Atlas. Both have a free plan.
+
+1. Import the repository in Vercel. `vercel.json` holds the build settings.
+2. In the project, open **Storage** and add **MongoDB Atlas**, in Sydney. That sets `MONGODB_URI`, the only setting it needs.
+3. Deploy again, then check it with `npm run smoke -- https://your-address`.
+
+Vercel has no process that keeps running, so there each visit also does the background work that is due. To run the two programs separately instead, use the image and the settings in `.env.example`.
 
 ## What is tested
 

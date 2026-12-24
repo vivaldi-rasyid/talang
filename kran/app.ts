@@ -130,7 +130,7 @@ export function createKran(db: KranDb, config: KranConfig) {
     const open = { _id: String(req.params.id), status: 'open' as const, expiresAt: { $gt: new Date() } };
     if (action === 'decline') {
       const c = await db.checkouts.findOneAndUpdate(open, { $set: { status: 'declined' } });
-      return c ? res.redirect(303, back(c, 'declined')) : res.redirect(303, `/checkout/${open._id}`);
+      return c ? res.redirect(303, back(c, 'declined')) : res.redirect(303, `${config.publicUrl}/checkout/${open._id}`);
     }
     const paymentId = id('pay');
     // The payment and the notice about it are saved together, so there is never one without the other.
@@ -145,7 +145,7 @@ export function createKran(db: KranDb, config: KranConfig) {
       }
       return paid;
     }));
-    if (!c) return res.redirect(303, `/checkout/${open._id}`);
+    if (!c) return res.redirect(303, `${config.publicUrl}/checkout/${open._id}`);
     await deliverDue(db, config).catch(() => 0); // the timer retries whatever fails here
     res.redirect(303, back(c, 'paid'));
   });

@@ -8,6 +8,7 @@ import { createApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { connect, prepareSchema, type Db } from '../server/db.ts';
 import { createDemo } from '../server/demo.ts';
+import type { Log } from '../server/log.ts';
 import type { Role } from '../shared/roles.ts';
 
 const mongoUrl = process.env.MONGO_URL ?? 'mongodb://127.0.0.1:27018/?directConnection=true';
@@ -34,12 +35,12 @@ export async function demoActors(db: Db, config = testConfig()) {
 const listen = async (server: Server) => { await new Promise<void>((r) => server.listen(0, '127.0.0.1', r)); return `http://127.0.0.1:${(server.address() as AddressInfo).port}`; };
 
 /** Talang and Kran running for real on spare ports, talking over HTTP. */
-export async function testSystem(more: Record<string, string> = {}) {
+export async function testSystem(more: Record<string, string> = {}, log: Log = quiet) {
   const [web, bank] = [createServer(), createServer()];
   const [url, kranUrl] = await Promise.all([listen(web), listen(bank)]);
   const db = await testDb();
   const config = testConfig({ PUBLIC_URL: url, KRAN_URL: kranUrl, ...more });
-  web.on('request', createApp(db, config, quiet));
+  web.on('request', createApp(db, config, log));
   const kranConfig = loadKranConfig({ MONGO_URL: mongoUrl, KRAN_DB_NAME: `${db.db.databaseName}_kran`, KRAN_PUBLIC_URL: kranUrl, MERCHANT_WEBHOOK_URL: `${url}/api/webhooks/kran`, MERCHANT_RETURN_ORIGIN: url });
   const kran = await connectKran(kranConfig);
   bank.on('request', createKran(kran, kranConfig));

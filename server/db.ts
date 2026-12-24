@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { MongoClient, type ClientSession, type Db as MongoDb, type Document, type IndexDescription } from 'mongodb';
 import type * as T from './types.ts';
 
@@ -84,8 +84,11 @@ const indexes: Record<string, IndexDescription[]> = {
   limits: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }],
 };
 
-/** Safe to run on every start. */
+/** Safe to run on every start, and only does something when the rules above have changed. */
 export async function prepareSchema(db: MongoDb) {
+  const meta = db.collection<{ _id: string; version: string }>('meta');
+  const version = createHash('sha256').update(JSON.stringify([validators, indexes])).digest('hex');
+  if ((await meta.findOne({ _id: 'schema' }))?.version === version) return;
   const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
   await Promise.all(Object.entries(indexes).map(async ([name, specs]) => {
     const validator = validators[name];
@@ -93,4 +96,5 @@ export async function prepareSchema(db: MongoDb) {
     else if (validator) await db.command({ collMod: name, validator });
     await db.collection(name).createIndexes(specs);
   }));
+  await meta.updateOne({ _id: 'schema' }, { $set: { version } }, { upsert: true });
 }

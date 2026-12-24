@@ -92,10 +92,12 @@ export const requestLog = (log: Log) => (req: Request, res: Response, next: Next
   const start = performance.now();
   res.locals.requestId = id;
   res.setHeader('x-request-id', id);
+  // Taken now: while a router is handling the request, `req.path` is only the part after that router's own path.
+  const full = req.originalUrl.split('?')[0]!;
   res.on('finish', () => {
-    if (req.path === '/healthz' || req.path.startsWith('/assets/')) return;
+    if (full === '/healthz' || full.startsWith('/assets/')) return;
     // The path of a customer's page contains its secret, so that part is cut out.
-    const path = req.path.replace(/^((?:\/api\/public\/invoices|\/pay)\/)[^/]+/, '$1…');
+    const path = full.replace(/^((?:\/api\/public\/invoices|\/pay)\/)[^/]+/, '$1…');
     log(res.statusCode >= 500 ? 'error' : 'info', 'request', { id, method: req.method, path, status: res.statusCode, ms: Math.round(performance.now() - start) });
   });
   next();
