@@ -35,11 +35,11 @@ const places = {
     jobs: ['Townhouses, Wattle & Co', 'Basin taps, childcare', 'Water line, dental clinic', 'Call-outs', 'Dishwasher line, cafe'],
   },
   id: {
-    name: 'Ledeng Wiryawan', currency: 'IDR', timeZone: 'Asia/Jakarta', price: 1000,
+    name: 'Jasa Pipa Wiryawan', currency: 'IDR', timeZone: 'Asia/Jakarta', price: 1000,
     // PPN works out at 11% for ordinary work. No income tax is held back from pay at these wages.
     taxRateBp: 1100, withholding: [0, 0, 0],
     owner: ['Ratna Wiryawan', 'Pemilik'], keeper: ['Dewi Anggraeni', 'Admin'],
-    crew: [['Asep Kurniadi', 'Tukang ledeng'], ['Bagus Prakoso', 'Kenek'], ['Yudi Firmansyah', 'Tukang ledeng']],
+    crew: [['Asep Kurniadi', 'Tukang pipa'], ['Bagus Prakoso', 'Asisten tukang'], ['Yudi Firmansyah', 'Tukang pipa']],
     customers: {
       strata: ['Rusun Teratai Biru', 'pengelola@terataibiru.example'], cafe: ['Kafe Kenanga', 'halo@kafekenanga.example'],
       childcare: ['Daycare Kancil', 'admin@daycarekancil.example'], home: ['Lestari Hutapea', 'lestari.hutapea@mail.example'],

@@ -22,7 +22,7 @@ export const id = {
   home: {
     title: 'Tagihan dan gaji untuk usaha tukang',
     h1: 'Tagihan dan gaji untuk usaha tukang',
-    lede: 'Untuk pemilik usaha ledeng, listrik, atau renovasi yang punya beberapa tukang. Kirim tagihan ke pelanggan, lalu setiap pembayaran langsung dipisah: pajak, gaji tukang, dan sisanya untuk usaha.',
+    lede: 'Untuk pemilik usaha pipa air, listrik, atau renovasi yang punya beberapa tukang. Kirim tagihan ke pelanggan, lalu setiap pembayaran langsung dipisah: pajak, gaji tukang, dan sisanya untuk usaha.',
     open: 'Buka demo', opening: 'Menyiapkan demo', resume: 'Lanjutkan demo', note: 'Tanpa daftar. Usaha di dalamnya contoh.',
     pays: 'Pelanggan membayar', taxInput: 'Pajak, %', wagesInput: 'Gaji, %', badPercent: (most: number) => `0 sampai ${most}`,
     rolesTitle: 'Siapa yang memakai Talang',
