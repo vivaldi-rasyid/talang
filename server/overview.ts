@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { dayIn } from '../shared/dates.ts';
-import { formatMoney, taxWithin } from '../shared/money.ts';
+import { taxWithin } from '../shared/money.ts';
 import { note, type Actor } from './actor.ts';
 import type { Config } from './config.ts';
 import { inTransaction, type Db } from './db.ts';
 import { AppError, conflict, isDuplicateKey } from './errors.ts';
 import { openStatuses } from './invoices.ts';
 import { pingKran } from './kran-client.ts';
-import { balances, book, chart, checkBooks, isTank, post } from './ledger.ts';
+import { balances, book, checkBooks, isTank, post } from './ledger.ts';
 import { unpaidHours } from './payroll.ts';
 
 export async function describeMe(db: Db, { business, businessId, memberId, name, role }: Actor) {
@@ -25,11 +25,12 @@ export async function describeMe(db: Db, { business, businessId, memberId, name,
 export async function overview(db: Db, actor: Actor) {
   const { businessId, business } = actor;
   const today = dayIn(business.timeZone);
-  const [b, unpaid, waiting, openInvoices, activity, recent] = await Promise.all([
+  const [b, unpaid, waiting, openInvoices, drafts, activity, recent] = await Promise.all([
     balances(db, businessId),
     unpaidHours(db, businessId),
     db.payRuns.find({ businessId, status: { $in: ['draft', 'approved'] } }).toArray(),
     db.invoices.find({ businessId, status: { $in: [...openStatuses] } }).sort({ dueOn: 1 }).toArray(),
+    db.invoices.find({ businessId, status: 'draft' }).sort({ createdAt: 1 }).limit(20).toArray(),
     db.activity.find({ businessId }).sort({ at: -1 }).limit(8).toArray(),
     db.payments.find({ businessId, at: { $gte: new Date(Date.now() - 30 * 86_400_000) } }).toArray(),
   ]);
@@ -51,7 +52,11 @@ export async function overview(db: Db, actor: Actor) {
     openInvoices: openInvoices.map((i) => ({
       _id: i._id, number: i.number, customer: i.customer.name, remainingCents: i.totalCents - i.paidCents, dueOn: i.dueOn!, overdue: i.dueOn! < today, payToken: i.payToken,
     })),
-    activity: activity.map(({ _id, who, text, at }) => ({ _id, who, text, at })),
+    /** What is still to be done, besides chasing late invoices. */
+    drafts: drafts.map((i) => ({ _id: i._id, customer: i.customer.name, totalCents: i.totalCents })),
+    payRuns: waiting.map((r) => ({ _id: r._id, number: r.number, status: r.status, grossCents: r.grossCents })),
+    unpaidCents: unpaid.grossCents,
+    activity: activity.map(({ _id, who, did, at }) => ({ _id, who, did, at })),
   };
 }
 
@@ -68,9 +73,8 @@ export async function moveMoney(db: Db, actor: Actor, input: z.infer<typeof move
   try {
     await inTransaction(db, async (session) => {
       if (await db.entries.findOne({ businessId: actor.businessId, key }, { session })) return;
-      const words = `from ${chart[from].name.toLowerCase()} to ${chart[to].name.toLowerCase()}`;
-      await post(db, session, { businessId: actor.businessId, key, kind: 'move', ref: '', by: actor.name, at: new Date(), memo: `Moved ${words}` }, book.move(from, to, input.amountCents));
-      await note(db, session, actor.businessId, actor.name, '', `Moved ${formatMoney(input.amountCents, actor.business.currency)} ${words}`);
+      await post(db, session, { businessId: actor.businessId, key, kind: 'move', ref: '', by: actor.name, at: new Date(), memo: '' }, book.move(from, to, input.amountCents));
+      await note(db, session, actor.businessId, actor.name, '', { what: 'money_moved', cents: input.amountCents, from, to });
     });
   } catch (e) {
     if (!isDuplicateKey(e)) throw e;

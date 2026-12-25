@@ -1,6 +1,6 @@
 # Talang
 
-Invoicing and crew pay for small trade businesses. When a customer pays, Talang splits the money straight away into three tanks: tax, wages, and what is safe to spend.
+Invoices and wages for small trade businesses, in Indonesian and English. The owner sends a customer an invoice, the customer pays through a link, and Talang splits the money straight away into three tanks: tax, crew wages, and the rest for the business. The owner decides the percentages.
 
 "Talang" is Indonesian for a roof gutter. It catches what comes down and leads it to the right place.
 
@@ -16,7 +16,7 @@ You need [Docker](https://www.docker.com/products/docker-desktop/).
 docker compose up --build
 ```
 
-Open http://localhost:3200 and choose **Open the demo**. There is no sign-up. Every visitor gets a private copy of the same plumbing business, deleted after a day.
+Open http://localhost:3200 and choose **Open the demo**. There is no sign-up. Every visitor gets a private copy of an example plumbing business, deleted after a day: one in rupiah if they read Indonesian, one in Australian dollars if they read English.
 
 Five minutes that show the most:
 
@@ -25,6 +25,7 @@ Five minutes that show the most:
 3. Go back and watch the tanks. Now the crew can be paid.
 4. Open **Status** to see what happened to that notice, and the books being added up from scratch.
 5. Switch **View as** to the bookkeeper, then to someone on the crew.
+6. Open **Settings** and change the tax percentage. New invoices use it, sent ones keep theirs.
 
 To work on the code, with Node 24 or newer: `npm install`, then `npm run dev`.
 
@@ -73,6 +74,10 @@ Why it looks the way it does is in [DESIGN.md](DESIGN.md).
 
 **Access is declared, not remembered.** Every endpoint has to name who may use it, or it doesn't compile ([`server/routes.ts`](server/routes.ts)). The tests go through that same list and try each endpoint as each role, and the API reference is made from it.
 
+**The server sends facts, the app writes the sentences.** Refusals carry a code and the amounts, and the activity list stores what happened instead of a sentence, so the same record reads correctly in both languages. A test checks that every refusal has its Indonesian text.
+
+**An amount is a whole number of the smallest coin.** That is a cent in dollars and one rupiah in rupiah, so the same arithmetic works for both ([`shared/money.ts`](shared/money.ts)).
+
 **Two services, not ten.** Kran is separate because a payment company really is someone else's system, with its own data and its own failures. Splitting invoices from pay would have traded one database transaction for a distributed one, with nothing gained at this size.
 
 **The job queue is a MongoDB collection.** Jobs are leased, retried with growing pauses, and marked as given up after five tries, with a button to restart them. It costs no extra infrastructure. With thousands of jobs a minute I would move to a real queue such as SQS.
@@ -104,7 +109,7 @@ CI runs them on each push. It also builds the image, starts the whole system and
 ## What is still a demo
 
 - **Payments are pretend.** Kran moves no money and asks for no card. A real provider would replace `server/kran-client.ts` and the webhook format. Refunds aren't built: money to give back is only held.
-- **It isn't tax or payroll software.** Tax rates are settings, not the rules of any country. There is no superannuation, leave or overtime, and paying the tax office isn't recorded.
+- **It isn't tax or payroll software.** Tax rates are settings, not the rules of any country: the examples start at 11% for Indonesia and 10% for Australia, and a business that doesn't charge tax sets 0. There is no superannuation, leave or overtime, and paying the tax office isn't recorded.
 - **There are no accounts.** The demo is the only way in, so there are no passwords, invitations or password resets. Sessions, roles and separation between businesses are real.
 - **Nothing is emailed.** Talang writes reminders, and you copy and send them.
 - **The language model is optional and off by default.** Its code is tested against a stand-in server, not a live model.

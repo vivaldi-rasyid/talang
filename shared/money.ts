@@ -1,4 +1,11 @@
-// All money is whole cents. Quantities are whole hundredths (2.5 hours = 250), rates are basis points (10% = 1000).
+// All money is a whole number of the currency's smallest coin: cents for dollars, rupiah for rupiah (sen are long out of use).
+// Names say "cents" for both. Quantities are whole hundredths (2.5 hours = 250), rates are basis points (10% = 1000).
+
+export type Currency = 'AUD' | 'IDR';
+/** How many of the smallest coin make one. */
+export const coins: Record<Currency, number> = { AUD: 100, IDR: 1 };
+/** The smallest payment a customer can make: a dollar, or a thousand rupiah. */
+export const leastPayment: Record<Currency, number> = { AUD: 100, IDR: 1000 };
 
 export const MAX_CENTS = 1_000_000_000;
 
@@ -42,14 +49,26 @@ export function payFor(minutes: number, rateCents: number, withholdingBp: number
   return { grossCents, withheldCents, netCents: grossCents - withheldCents };
 }
 
-export function formatMoney(cents: number, currency = 'AUD'): string {
-  return new Intl.NumberFormat('en-AU', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(cents / 100);
+const formats: Record<Currency, Intl.NumberFormat> = {
+  AUD: new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', currencyDisplay: 'narrowSymbol' }),
+  IDR: new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+};
+export const formatMoney = (cents: number, currency: Currency = 'AUD') => formats[currency].format(cents / coins[currency]);
+
+/** Reads "1,234.5" as 123450, and "Rp 1.250.000" as 1250000. Returns null for anything that isn't a plain amount. */
+export function parseMoney(text: string, currency: Currency = 'AUD'): number | null {
+  const m = currency === 'IDR'
+    ? /^\s*(?:rp\.?)?\s*(\d{1,3}(?:[.,]\d{3})+|\d+)\s*$/i.exec(text)
+    : /^\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
+  if (!m) return null;
+  const cents = Number(m[1]!.replace(/[.,]/g, '')) * coins[currency] + Number((m[2] ?? '').padEnd(2, '0'));
+  return cents <= MAX_CENTS ? cents : null;
 }
 
-/** Reads "1,234.5" as 123450. Returns null for anything that isn't a plain amount with at most two decimals. */
-export function parseMoney(text: string): number | null {
-  const m = /^\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
+/** Reads a quantity or a percentage as hundredths. "2.5" and "2,5" are both 250; three digits after the mark are thousands. */
+export function parseHundredths(text: string): number | null {
+  const m = /^\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*$/.exec(text);
   if (!m) return null;
-  const cents = Number(m[1]!.replaceAll(',', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-  return cents <= MAX_CENTS ? cents : null;
+  const n = Number(m[1]!.replace(/[.,]/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return n <= MAX_CENTS ? n : null;
 }

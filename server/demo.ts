@@ -1,46 +1,87 @@
 import { randomBytes } from 'node:crypto';
 import { addDays, dayIn } from '../shared/dates.ts';
-import { invoiceTotals, payFor, splitPayment } from '../shared/money.ts';
+import { coins, invoiceTotals, payFor, splitPayment } from '../shared/money.ts';
 import type { Role } from '../shared/roles.ts';
 import type { Config } from './config.ts';
 import { newId, type Db } from './db.ts';
 import { addJob } from './jobs.ts';
 import { accountCodes, accountId, book, buildEntry, effect } from './ledger.ts';
 import { scanReminders } from './reminders.ts';
-import type { Activity, Business, Customer, Entry, Invoice, InvoiceLine, Member, Payment, PayRun, TimeEntry } from './types.ts';
+import type { Activity, Business, Customer, Entry, Happening, Invoice, InvoiceLine, Member, Payment, PayRun, TimeEntry } from './types.ts';
 
 const DAY = 86_400_000;
 const LIFETIME = DAY;
 
-/** Everything here is invented: the business, the people, the customers and the numbers. */
-export function buildDemo(now = new Date()) {
+// The same story twice, once in Australia and once in Indonesia. Everything in it is invented: the businesses, the people,
+// the customers and the numbers. Prices are written once, in dollars; the Indonesian ones are a thousand times that in rupiah.
+const places = {
+  en: {
+    name: 'Corella & Daughters Plumbing', currency: 'AUD', timeZone: 'Australia/Sydney', price: 1,
+    // GST is 10%. The crew's tax is held back at rates made up for the demo.
+    taxRateBp: 1000, withholding: [2000, 1500, 2000],
+    owner: ['Noor Corella', 'Owner'], keeper: ['Tamsin Ode', 'Bookkeeper'],
+    crew: [['Billy Marchetti', 'Plumber'], ['Priya Lund', 'Apprentice'], ['Sione Tran', 'Plumber']],
+    customers: {
+      strata: ['Harbour Lane Strata', 'office@harbourlane.example'], cafe: ['Bellbird Cafe', 'hello@bellbird.example'],
+      childcare: ['Quokka Street Childcare', 'admin@quokkastreet.example'], home: ['Ama Osei', 'ama.osei@mail.example'],
+      builders: ['Wattle & Co Builders', 'accounts@wattleco.example'], dental: ['Marlow Dental', 'reception@marlowdental.example'],
+    },
+    work: {
+      heater: 'Replace shared hot water system', pair: 'Labour, two plumbers', labour: 'Labour', kitchen: 'Kitchen rough-in', grease: 'Grease trap, supplied and fitted',
+      wrong: 'Gutter repair, wrong address', basin: 'Child-height basin tap', chair: 'Move water line for new chair', drain: 'Clear blocked drain', camera: 'Camera inspection',
+      bathroom: 'Bathroom rough-in, per townhouse', dishwasher: 'Fix dishwasher supply line', gutter: 'Reseal box gutter, 12 metres',
+    },
+    thanks: 'Thanks for having us back.',
+    jobs: ['Townhouses, Wattle & Co', 'Basin taps, childcare', 'Water line, dental clinic', 'Call-outs', 'Dishwasher line, cafe'],
+  },
+  id: {
+    name: 'Ledeng Wiryawan', currency: 'IDR', timeZone: 'Asia/Jakarta', price: 1000,
+    // PPN works out at 11% for ordinary work. No income tax is held back from pay at these wages.
+    taxRateBp: 1100, withholding: [0, 0, 0],
+    owner: ['Ratna Wiryawan', 'Pemilik'], keeper: ['Dewi Anggraeni', 'Admin'],
+    crew: [['Asep Kurniadi', 'Tukang ledeng'], ['Bagus Prakoso', 'Kenek'], ['Yudi Firmansyah', 'Tukang ledeng']],
+    customers: {
+      strata: ['Rusun Teratai Biru', 'pengelola@terataibiru.example'], cafe: ['Kafe Kenanga', 'halo@kafekenanga.example'],
+      childcare: ['Daycare Kancil', 'admin@daycarekancil.example'], home: ['Lestari Hutapea', 'lestari.hutapea@mail.example'],
+      builders: ['Kontraktor Jati Muda', 'keuangan@jatimuda.example'], dental: ['Klinik Gigi Melati', 'resepsionis@gigimelati.example'],
+    },
+    work: {
+      heater: 'Ganti pemanas air bersama', pair: 'Ongkos dua tukang', labour: 'Ongkos tukang', kitchen: 'Pipa dapur baru', grease: 'Bak lemak dan pemasangannya',
+      wrong: 'Perbaikan talang, salah alamat', basin: 'Keran wastafel anak', chair: 'Pindah jalur air kursi periksa', drain: 'Buka saluran mampet', camera: 'Cek saluran dengan kamera',
+      bathroom: 'Pipa kamar mandi, per rumah', dishwasher: 'Perbaikan selang mesin cuci piring', gutter: 'Tambal talang beton, 12 meter',
+    },
+    thanks: 'Terima kasih sudah memanggil kami lagi.',
+    jobs: ['Perumahan, Jati Muda', 'Keran wastafel, daycare', 'Jalur air, klinik gigi', 'Panggilan servis', 'Selang cuci piring, kafe'],
+  },
+} as const;
+
+export function buildDemo(now = new Date(), lang: Business['lang'] = 'en') {
+  const place = places[lang];
+  const { work } = place;
+  const money = (dollars: number) => Math.round(dollars * place.price * coins[place.currency]);
   const businessId = newId('biz');
   const business: Business = {
-    _id: businessId, name: 'Corella & Daughters Plumbing', currency: 'AUD', timeZone: 'Australia/Sydney',
-    taxRateBp: 1000, wagesShareBp: 4000, remindersOn: true, nextInvoiceNo: 1031, nextPayRunNo: 1,
+    _id: businessId, name: place.name, currency: place.currency, lang, timeZone: place.timeZone,
+    taxRateBp: place.taxRateBp, wagesShareBp: 4000, remindersOn: true, nextInvoiceNo: 1031, nextPayRunNo: 1,
     createdAt: now, expiresAt: new Date(now.getTime() + LIFETIME),
   };
   const today = dayIn(business.timeZone, now);
   const ago = (days: number, minutes = 0) => new Date(now.getTime() - days * DAY + minutes * 60_000);
 
-  const person = (name: string, role: Role, job: string, rateCents = 0, withholdingBp = 0): Member => ({ _id: newId('mem'), businessId, name, role, job, rateCents, withholdingBp });
-  const owner = person('Noor Corella', 'owner', 'Owner');
-  const keeper = person('Tamsin Ode', 'bookkeeper', 'Bookkeeper');
-  const crew = [person('Billy Marchetti', 'crew', 'Plumber', 4600, 2000), person('Priya Lund', 'crew', 'Apprentice', 2900, 1500), person('Sione Tran', 'crew', 'Plumber', 4450, 2000)];
+  const person = ([name, job]: readonly [string, string], role: Role, rateCents = 0, withholdingBp = 0): Member => ({ _id: newId('mem'), businessId, name, role, job, rateCents, withholdingBp });
+  const owner = person(place.owner, 'owner');
+  const keeper = person(place.keeper, 'bookkeeper');
+  const crew = place.crew.map((who, k) => person(who, 'crew', money([46, 29, 44.5][k]!), place.withholding[k]));
 
-  const customer = (name: string, email: string): Customer => ({ _id: newId('cus'), businessId, name, email, createdAt: ago(50) });
+  const customer = ([name, email]: readonly [string, string]): Customer => ({ _id: newId('cus'), businessId, name, email, createdAt: ago(50) });
   const c = {
-    strata: customer('Harbour Lane Strata', 'office@harbourlane.example'),
-    cafe: customer('Bellbird Cafe', 'hello@bellbird.example'),
-    childcare: customer('Quokka Street Childcare', 'admin@quokkastreet.example'),
-    osei: customer('Ama Osei', 'ama.osei@mail.example'),
-    builders: customer('Wattle & Co Builders', 'accounts@wattleco.example'),
-    dental: customer('Marlow Dental', 'reception@marlowdental.example'),
+    strata: customer(place.customers.strata), cafe: customer(place.customers.cafe), childcare: customer(place.customers.childcare),
+    home: customer(place.customers.home), builders: customer(place.customers.builders), dental: customer(place.customers.dental),
   };
 
   const invoices: Invoice[] = [], payments: Payment[] = [], entries: Entry[] = [], activity: Activity[] = [];
-  const act = (who: string, ref: string, text: string, at: Date) => activity.push({ _id: newId('act'), businessId, who, ref, text, at });
-  const line = (description: string, qty: number, dollars: number): InvoiceLine => ({ description, qty: Math.round(qty * 100), unitCents: Math.round(dollars * 100) });
+  const act = (who: string, ref: string, did: Happening, at: Date) => activity.push({ _id: newId('act'), businessId, who, ref, did, at });
+  const line = (description: string, qty: number, dollars: number): InvoiceLine => ({ description, qty: Math.round(qty * 100), unitCents: money(dollars) });
 
   function invoice(o: { to: Customer; lines: InvoiceLine[]; daysAgo: number; dueInDays: number; note?: string; end?: 'draft' | 'void'; paid?: { daysAgo: number; share?: number }[] }) {
     const totals = invoiceTotals(o.lines, business.taxRateBp);
@@ -54,14 +95,15 @@ export function buildDemo(now = new Date()) {
       payToken: sent ? randomBytes(18).toString('base64url') : null, reminders: [], createdAt: at, createdBy: keeper._id,
     };
     invoices.push(i);
-    act(keeper.name, i._id, 'Wrote the draft', at);
+    act(keeper.name, i._id, { what: 'draft_written' }, at);
     if (!sent) return;
-    entries.push(buildEntry({ businessId, key: `sent:${i._id}`, kind: 'invoice_sent', ref: i._id, by: keeper.name, at: ago(o.daysAgo, 5), memo: `Invoice ${i.number} to ${o.to.name}` }, book.invoiceSent(i)));
-    act(keeper.name, i._id, `Sent invoice ${i.number}`, ago(o.daysAgo, 5));
+    const number = i.number!;
+    entries.push(buildEntry({ businessId, key: `sent:${i._id}`, kind: 'invoice_sent', ref: i._id, by: keeper.name, at: ago(o.daysAgo, 5), memo: `${number}, ${o.to.name}` }, book.invoiceSent(i)));
+    act(keeper.name, i._id, { what: 'invoice_sent', number, cents: i.totalCents }, ago(o.daysAgo, 5));
     if (o.end === 'void') {
       i.status = 'void';
-      entries.push(buildEntry({ businessId, key: `void:${i._id}`, kind: 'invoice_void', ref: i._id, by: owner.name, at: ago(o.daysAgo, 60), memo: `Voided invoice ${i.number}` }, book.invoiceVoid(i)));
-      act(owner.name, i._id, `Voided invoice ${i.number}`, ago(o.daysAgo, 60));
+      entries.push(buildEntry({ businessId, key: `void:${i._id}`, kind: 'invoice_void', ref: i._id, by: owner.name, at: ago(o.daysAgo, 60), memo: number }, book.invoiceVoid(i)));
+      act(owner.name, i._id, { what: 'invoice_voided', number }, ago(o.daysAgo, 60));
     }
     for (const p of o.paid ?? []) {
       const amountCents = Math.min(i.totalCents - i.paidCents, Math.round(i.totalCents * (p.share ?? 1)));
@@ -69,26 +111,25 @@ export function buildDemo(now = new Date()) {
       const paidAt = ago(p.daysAgo, 90);
       const _id = newId('pay_demo');
       payments.push({ _id, businessId, invoiceId: i._id, checkoutId: null, amountCents, appliedCents: amountCents, excessCents: 0, split, at: paidAt });
-      entries.push(buildEntry({ businessId, key: `payment:${_id}`, kind: 'payment', ref: i._id, by: o.to.name, at: paidAt, memo: `Payment for invoice ${i.number}` }, book.payment(split, amountCents, 0)));
-      act(o.to.name, i._id, `Paid part of invoice ${i.number}`.replace('part of ', amountCents === i.totalCents ? '' : 'part of '), paidAt);
+      entries.push(buildEntry({ businessId, key: `payment:${_id}`, kind: 'payment', ref: i._id, by: o.to.name, at: paidAt, memo: number }, book.payment(split, amountCents, 0)));
+      act(o.to.name, i._id, { what: 'payment', number, cents: amountCents }, paidAt);
       i.paidCents += amountCents;
       i.status = i.paidCents === i.totalCents ? 'paid' : 'part_paid';
     }
   }
 
-  invoice({ to: c.strata, daysAgo: 44, dueInDays: 14, paid: [{ daysAgo: 35 }], lines: [line('Replace shared hot water system', 1, 3850), line('Labour, two plumbers', 10, 85)] });
-  invoice({ to: c.cafe, daysAgo: 40, dueInDays: 14, paid: [{ daysAgo: 28 }], lines: [line('Kitchen rough-in', 1, 3400), line('Grease trap, supplied and fitted', 1, 1800)] });
-  invoice({ to: c.strata, daysAgo: 33, dueInDays: 14, end: 'void', lines: [line('Gutter repair, wrong address', 1, 380)] });
-  invoice({ to: c.childcare, daysAgo: 30, dueInDays: 14, paid: [{ daysAgo: 20 }], lines: [line('Child-height basin tap', 6, 245), line('Labour', 6, 85)] });
-  invoice({ to: c.dental, daysAgo: 23, dueInDays: 14, note: 'Thanks for having us back.', lines: [line('Move water line for new chair', 1, 1450), line('Labour', 10, 85)] });
-  invoice({ to: c.osei, daysAgo: 16, dueInDays: 7, paid: [{ daysAgo: 12 }], lines: [line('Clear blocked drain', 1, 290), line('Camera inspection', 1, 130)] });
-  invoice({ to: c.builders, daysAgo: 17, dueInDays: 14, paid: [{ daysAgo: 9, share: 0.5 }], lines: [line('Bathroom rough-in, per townhouse', 2, 3200)] });
-  invoice({ to: c.cafe, daysAgo: 6, dueInDays: 14, lines: [line('Fix dishwasher supply line', 1, 215), line('Labour', 5, 85)] });
-  invoice({ to: c.strata, daysAgo: 1, dueInDays: 14, end: 'draft', lines: [line('Reseal box gutter, 12 metres', 1, 810), line('Labour', 4, 85)] });
+  invoice({ to: c.strata, daysAgo: 44, dueInDays: 14, paid: [{ daysAgo: 35 }], lines: [line(work.heater, 1, 3850), line(work.pair, 10, 85)] });
+  invoice({ to: c.cafe, daysAgo: 40, dueInDays: 14, paid: [{ daysAgo: 28 }], lines: [line(work.kitchen, 1, 3400), line(work.grease, 1, 1800)] });
+  invoice({ to: c.strata, daysAgo: 33, dueInDays: 14, end: 'void', lines: [line(work.wrong, 1, 380)] });
+  invoice({ to: c.childcare, daysAgo: 30, dueInDays: 14, paid: [{ daysAgo: 20 }], lines: [line(work.basin, 6, 245), line(work.labour, 6, 85)] });
+  invoice({ to: c.dental, daysAgo: 23, dueInDays: 14, note: place.thanks, lines: [line(work.chair, 1, 1450), line(work.labour, 10, 85)] });
+  invoice({ to: c.home, daysAgo: 16, dueInDays: 7, paid: [{ daysAgo: 12 }], lines: [line(work.drain, 1, 290), line(work.camera, 1, 130)] });
+  invoice({ to: c.builders, daysAgo: 17, dueInDays: 14, paid: [{ daysAgo: 9, share: 0.5 }], lines: [line(work.bathroom, 2, 3200)] });
+  invoice({ to: c.cafe, daysAgo: 6, dueInDays: 14, lines: [line(work.dishwasher, 1, 215), line(work.labour, 5, 85)] });
+  invoice({ to: c.strata, daysAgo: 1, dueInDays: 14, end: 'draft', lines: [line(work.gutter, 1, 810), line(work.labour, 4, 85)] });
 
   // Three weeks of hours: two weeks are paid, the last one isn't yet.
   const timeEntries: TimeEntry[] = [], payRuns: PayRun[] = [];
-  const jobs = ['Townhouses, Wattle & Co', 'Basin taps, childcare', 'Water line, dental clinic', 'Call-outs', 'Dishwasher line, cafe'];
   const weekday = (d: string) => ![0, 6].includes(new Date(d).getUTCDay());
   for (const [from, to, paidDaysAgo] of [[21, 15, 14], [14, 8, 7], [7, 1, null]] as const) {
     const week: TimeEntry[] = [];
@@ -96,7 +137,7 @@ export function buildDemo(now = new Date()) {
       const day = addDays(today, -n);
       if (!weekday(day)) continue;
       crew.forEach((m, k) => week.push({
-        _id: newId('hrs'), businessId, memberId: m._id, day, minutes: 210 + ((n * 3 + k * 5) % 4) * 15, note: jobs[(n + k) % jobs.length]!, payRunId: null, createdAt: ago(n, 480),
+        _id: newId('hrs'), businessId, memberId: m._id, day, minutes: 210 + ((n * 3 + k * 5) % 4) * 15, note: place.jobs[(n + k) % place.jobs.length]!, payRunId: null, createdAt: ago(n, 480),
       }));
     }
     timeEntries.push(...week);
@@ -115,10 +156,10 @@ export function buildDemo(now = new Date()) {
     for (const e of week) e.payRunId = run._id;
     payRuns.push(run);
     entries.push(
-      buildEntry({ businessId, key: `approved:${run._id}`, kind: 'payrun_approved', ref: run._id, by: owner.name, at: ago(paidDaysAgo, 20), memo: `Pay run ${run.number} approved` }, book.payRunApproved(run)),
-      buildEntry({ businessId, key: `paid:${run._id}`, kind: 'payrun_paid', ref: run._id, by: owner.name, at, memo: `Pay run ${run.number} paid to ${items.length} people` }, book.payRunPaid(run)));
-    act(keeper.name, run._id, `Prepared pay run ${run.number}`, ago(paidDaysAgo));
-    act(owner.name, run._id, `Paid pay run ${run.number}`, at);
+      buildEntry({ businessId, key: `approved:${run._id}`, kind: 'payrun_approved', ref: run._id, by: owner.name, at: ago(paidDaysAgo, 20), memo: String(run.number) }, book.payRunApproved(run)),
+      buildEntry({ businessId, key: `paid:${run._id}`, kind: 'payrun_paid', ref: run._id, by: owner.name, at, memo: String(run.number) }, book.payRunPaid(run)));
+    act(keeper.name, run._id, { what: 'run_prepared', number: String(run.number) }, ago(paidDaysAgo));
+    act(owner.name, run._id, { what: 'run_paid', number: String(run.number), cents: run.netCents }, at);
   }
 
   const accounts = accountCodes.map((code) => ({
@@ -129,8 +170,8 @@ export function buildDemo(now = new Date()) {
 }
 
 /** Every visitor gets a private copy, so nobody sees or breaks anyone else's. */
-export async function createDemo(db: Db, config: Config) {
-  const d = buildDemo();
+export async function createDemo(db: Db, config: Config, lang: Business['lang'] = 'en') {
+  const d = buildDemo(new Date(), lang);
   const { business } = d;
   await Promise.all([
     db.members.insertMany(d.members), db.customers.insertMany(d.customers), db.invoices.insertMany(d.invoices), db.payments.insertMany(d.payments),
@@ -139,7 +180,7 @@ export async function createDemo(db: Db, config: Config) {
   ]);
   await scanReminders(db, config, business._id);
   await addJob(db, { key: `reminders:${business._id}`, kind: 'reminders.scan', businessId: business._id, ref: business._id, runAt: new Date(Date.now() + 3_600_000) });
-  return { businessId: business._id, memberId: d.owner._id, expiresAt: business.expiresAt };
+  return { businessId: business._id, members: d.members, expiresAt: business.expiresAt };
 }
 
 export async function removeExpiredDemos(db: Db, now = new Date()): Promise<number> {

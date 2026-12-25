@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { MongoClient, type Collection } from 'mongodb';
 import { z } from 'zod';
-import { checkoutPage, messagePage } from './page.ts';
+import { checkoutPage, messagePage, pageWords, type PageLang } from './page.ts';
 
 // Kran ("tap") is a pretend payment service. It has its own database and shares no code with Talang: the two only talk
 // over HTTP, the way a business talks to a real payment company. No real money and no card numbers are involved.
@@ -116,13 +116,17 @@ export function createKran(db: KranDb, config: KranConfig) {
   });
   app.use('/v1', v1);
 
+  // The shop says which language its customer reads. It only changes the words on this page.
+  const langOf = (req: Request): PageLang => (req.query.lang === 'id' ? 'id' : 'en');
   const back = (c: Checkout, result: string) => { const url = new URL(c.returnUrl); url.searchParams.set('result', result); return url.toString(); };
 
   app.get('/checkout/:id', async (req, res) => {
+    const lang = langOf(req);
+    const w = pageWords[lang];
     const c = await db.checkouts.findOne({ _id: req.params.id });
-    if (!c) return void res.status(404).send(messagePage('This payment page doesn’t exist.', null));
-    if (view(c).status !== 'open') return void res.send(messagePage(c.status === 'paid' ? 'This was already paid.' : 'This payment page is closed.', c.returnUrl));
-    res.send(checkoutPage(c));
+    if (!c) return void res.status(404).send(messagePage(w.missing, null, lang));
+    if (view(c).status !== 'open') return void res.send(messagePage(c.status === 'paid' ? w.alreadyPaid : w.closed, c.returnUrl, lang));
+    res.send(checkoutPage(c, lang));
   });
 
   app.post('/checkout/:id', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
@@ -130,7 +134,7 @@ export function createKran(db: KranDb, config: KranConfig) {
     const open = { _id: String(req.params.id), status: 'open' as const, expiresAt: { $gt: new Date() } };
     if (action === 'decline') {
       const c = await db.checkouts.findOneAndUpdate(open, { $set: { status: 'declined' } });
-      return c ? res.redirect(303, back(c, 'declined')) : res.redirect(303, `${config.publicUrl}/checkout/${open._id}`);
+      return c ? res.redirect(303, back(c, 'declined')) : res.redirect(303, `${config.publicUrl}/checkout/${open._id}?lang=${langOf(req)}`);
     }
     const paymentId = id('pay');
     // The payment and the notice about it are saved together, so there is never one without the other.
@@ -145,7 +149,7 @@ export function createKran(db: KranDb, config: KranConfig) {
       }
       return paid;
     }));
-    if (!c) return res.redirect(303, `${config.publicUrl}/checkout/${open._id}`);
+    if (!c) return res.redirect(303, `${config.publicUrl}/checkout/${open._id}?lang=${langOf(req)}`);
     await deliverDue(db, config).catch(() => 0); // the timer retries whatever fails here
     res.redirect(303, back(c, 'paid'));
   });

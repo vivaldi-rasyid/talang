@@ -1,8 +1,8 @@
-import type { Split } from '../shared/money.ts';
+import type { Currency, Split } from '../shared/money.ts';
 import type { Role } from '../shared/roles.ts';
 
 export type Business = {
-  _id: string; name: string; currency: string; timeZone: string;
+  _id: string; name: string; currency: Currency; /** What reminders are written in. */ lang: 'id' | 'en'; timeZone: string;
   taxRateBp: number; wagesShareBp: number; remindersOn: boolean;
   nextInvoiceNo: number; nextPayRunNo: number;
   createdAt: Date; expiresAt: Date;
@@ -32,7 +32,7 @@ export type Invoice = {
 };
 
 export type Checkout = {
-  _id: string; businessId: string; invoiceId: string; amountCents: number; currency: string;
+  _id: string; businessId: string; invoiceId: string; amountCents: number; currency: Currency;
   status: 'open' | 'paid' | 'closed'; providerId: string | null; url: string | null; createdAt: Date;
 };
 export type Payment = {
@@ -48,6 +48,7 @@ export type Account = { _id: string; businessId: string; code: AccountCode; bala
 export type EntryLine = { account: AccountCode; debit: number; credit: number };
 export type EntryKind = 'invoice_sent' | 'invoice_void' | 'payment' | 'payrun_approved' | 'payrun_paid' | 'move';
 export type Entry = {
+  /** `memo` is the number of the invoice or pay run. What happened to it is `kind`, which the web app puts into words. */
   _id: string; businessId: string; key: string; kind: EntryKind; memo: string; ref: string;
   lines: EntryLine[]; by: string; at: Date;
 };
@@ -78,5 +79,13 @@ export type Notice = {
   _id: string; businessId: string | null; paymentId: string; amountCents: number;
   outcome: NoticeOutcome; deliveries: number; firstAt: Date; lastAt: Date;
 };
-export type Activity = { _id: string; businessId: string; ref: string; who: string; text: string; at: Date };
+/** Facts instead of a sentence, so the web app can tell it in either language. */
+export type Happening =
+  | { what: 'draft_written' }
+  | { what: 'invoice_sent' | 'payment'; number: string; cents: number; excessCents?: number }
+  | { what: 'invoice_voided' | 'run_prepared' | 'run_approved'; number: string }
+  | { what: 'reminder_written'; number: string; days: number }
+  | { what: 'run_paid'; number: string; cents: number }
+  | { what: 'money_moved'; cents: number; from: AccountCode; to: AccountCode };
+export type Activity = { _id: string; businessId: string; ref: string; who: string; did: Happening; at: Date };
 export type Limit = { _id: string; n: number; expiresAt: Date };

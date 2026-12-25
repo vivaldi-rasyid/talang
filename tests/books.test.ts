@@ -5,7 +5,7 @@ import { buildDemo, createDemo, removeExpiredDemos } from '../server/demo.ts';
 import { createInvoice, deleteDraft, sendInvoice, updateInvoice, voidInvoice, type InvoiceInput } from '../server/invoices.ts';
 import { balances, book, checkBooks, effect, post } from '../server/ledger.ts';
 import { moveMoney, overview } from '../server/overview.ts';
-import { approveRun, prepareRun } from '../server/payroll.ts';
+import { approveRun, prepareRun, unpaidHours } from '../server/payroll.ts';
 import { recordPayment } from '../server/payments.ts';
 import { dayIn } from '../shared/dates.ts';
 import { demoActors, testConfig, testDb } from './helpers.ts';
@@ -25,17 +25,19 @@ async function checkoutFor(a: { businessId: string }, invoiceId: string, amountC
 }
 const booksAreRight = async (businessId: string) => assert.deepEqual((await checkBooks(db, businessId)).wrong, []);
 
-test('the demo starts with correct books, and no tank was ever below zero', async () => {
-  const d = buildDemo();
+for (const lang of ['en', 'id'] as const) test(`the demo starts with correct books, and no tank was ever below zero (${lang})`, async () => {
+  const d = buildDemo(new Date(), lang);
   const tanks: Record<string, number> = {};
   for (const e of d.entries.toSorted((a, b) => +a.at - +b.at)) for (const l of e.lines) if (l.account.startsWith('tank_')) {
     tanks[l.account] = (tanks[l.account] ?? 0) + effect(l);
     assert.ok(tanks[l.account]! >= 0, `${l.account} fell below zero at ${e.memo}`);
   }
-  const { businessId } = await createDemo(db, testConfig());
+  const { businessId } = await createDemo(db, testConfig(), lang);
   const check = await checkBooks(db, businessId);
   assert.equal(check.ok, true);
   assert.ok(check.entries > 15);
+  // The demo is about pay that can't be made until a customer pays, so it has to start short.
+  assert.ok((await unpaidHours(db, businessId)).grossCents > (await balances(db, businessId)).tank_wages);
 });
 
 test('a full payment fills the tanks and closes the invoice', async () => {

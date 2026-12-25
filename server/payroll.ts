@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { addDays, dayIn, isDay } from '../shared/dates.ts';
-import { formatMoney, payFor } from '../shared/money.ts';
+import { payFor } from '../shared/money.ts';
 import { note, type Actor } from './actor.ts';
 import { inTransaction, newId, type Db } from './db.ts';
 import { AppError, conflict, notFound } from './errors.ts';
@@ -86,7 +86,7 @@ export async function prepareRun(db: Db, actor: Actor, through: string) {
     await db.payRuns.insertOne(run, { session });
     const claimed = await db.timeEntries.updateMany({ _id: { $in: entries.map((e) => e._id) }, payRunId: null }, { $set: { payRunId: run._id } }, { session });
     if (claimed.modifiedCount !== entries.length) throw conflict('hours_changed', 'Someone changed the hours just now. Try again.');
-    await note(db, session, actor.businessId, actor.name, run._id, `Prepared pay run ${run.number}`);
+    await note(db, session, actor.businessId, actor.name, run._id, { what: 'run_prepared', number: String(run.number) });
     return { id: run._id };
   });
 }
@@ -114,9 +114,9 @@ export async function approveRun(db: Db, actor: Actor, id: string) {
       { _id: id, businessId: actor.businessId, status: 'draft' }, { $set: { status: 'approved', approvedBy: actor.name } }, { session, returnDocument: 'after' });
     if (!run) throw conflict('not_draft', 'This pay run was already approved.');
     await post(db, session, {
-      businessId: actor.businessId, key: `approved:${id}`, kind: 'payrun_approved', ref: id, by: actor.name, at: new Date(), memo: `Pay run ${run.number} approved`,
+      businessId: actor.businessId, key: `approved:${id}`, kind: 'payrun_approved', ref: id, by: actor.name, at: new Date(), memo: String(run.number),
     }, book.payRunApproved(run));
-    await note(db, session, actor.businessId, actor.name, id, `Approved pay run ${run.number}`);
+    await note(db, session, actor.businessId, actor.name, id, { what: 'run_approved', number: String(run.number) });
     return { id };
   });
 }
@@ -130,9 +130,9 @@ export async function payRun(db: Db, actor: Actor, id: string) {
       { _id: id, businessId: actor.businessId, status: 'approved' }, { $set: { status: 'paid', paidAt: at } }, { session, returnDocument: 'after' });
     if (!run) throw conflict('not_approved', 'This pay run isn’t waiting to be paid.');
     await post(db, session, {
-      businessId: actor.businessId, key: `paid:${id}`, kind: 'payrun_paid', ref: id, by: actor.name, at, memo: `Pay run ${run.number} paid to ${run.items.length} people`,
+      businessId: actor.businessId, key: `paid:${id}`, kind: 'payrun_paid', ref: id, by: actor.name, at, memo: String(run.number),
     }, book.payRunPaid(run));
-    await note(db, session, actor.businessId, actor.name, id, `Paid the crew ${formatMoney(run.netCents, actor.business.currency)}`);
+    await note(db, session, actor.businessId, actor.name, id, { what: 'run_paid', number: String(run.number), cents: run.netCents });
     return { id };
   });
 }

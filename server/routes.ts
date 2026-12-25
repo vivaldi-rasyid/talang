@@ -16,11 +16,13 @@ const visitor = (req: { ip?: string | undefined }) => req.ip ?? 'unknown';
 export const routes: Route[] = [
   // Session
   route({
-    method: 'post', path: '/demo', access: 'public', summary: 'Create a private demo business and open it as the owner',
+    method: 'post', path: '/demo', access: 'public', summary: 'Create a private demo business and open it, as the owner unless another role is named',
+    body: z.strictObject({ lang: z.enum(['id', 'en']).default('en'), role: z.enum(['owner', 'bookkeeper', 'crew']).default('owner') }),
     handle: async (c) => {
       await limit(c, 'demo', visitor(c.req), 20, 3600);
       await endSession(c, c.req, c.res);
-      await startSession(c, c.res, await createDemo(c.db, c.config));
+      const demo = await createDemo(c.db, c.config, c.body.lang);
+      await startSession(c, c.res, { businessId: demo.businessId, memberId: demo.members.find((m) => m.role === c.body.role)!._id, expiresAt: demo.expiresAt });
     },
   }),
   route({ method: 'get', path: '/session', access: 'public', summary: 'Is a demo open in this browser?', handle: async ({ actor }) => ({ open: actor !== null }) }),
@@ -56,7 +58,7 @@ export const routes: Route[] = [
     method: 'post', path: '/invoices/suggest', access: 'invoices.write', summary: 'Read a pasted message and suggest a draft. Saves nothing', body: draftInput,
     handle: async (c) => {
       await limit(c, 'suggest', c.actor.businessId, 30, 3600);
-      return suggestDraft(c.config, c.log, c.body.text, (await invoices.listCustomers(c.db, c.actor)).customers);
+      return suggestDraft(c.config, c.log, c.body.text, (await invoices.listCustomers(c.db, c.actor)).customers, c.actor.business.currency);
     },
   }),
   route({ method: 'get', path: '/invoices/:id', access: 'invoices.read', summary: 'One invoice with its payments and history', handle: ({ db, actor, params }) => invoices.invoiceDetail(db, actor, params.id!) }),

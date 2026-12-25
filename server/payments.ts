@@ -1,4 +1,4 @@
-import { formatMoney, splitPayment } from '../shared/money.ts';
+import { leastPayment, splitPayment } from '../shared/money.ts';
 import { dayIn } from '../shared/dates.ts';
 import { note } from './actor.ts';
 import type { Config } from './config.ts';
@@ -34,11 +34,12 @@ export async function publicInvoice(db: Db, token: string) {
 
 export async function startCheckout(db: Db, config: Config, token: string, amountCents: number) {
   const invoice = await byToken(db, token);
-  if (!isOpen(invoice)) throw conflict('not_payable', invoice.status === 'paid' ? 'This invoice is already paid.' : 'This invoice was cancelled.');
+  if (!isOpen(invoice)) throw conflict('not_payable', invoice.status === 'paid' ? 'This invoice is already paid.' : 'This invoice was cancelled.', { status: invoice.status });
   const remaining = invoice.totalCents - invoice.paidCents;
-  if (amountCents > remaining) throw conflict('too_much', `Only ${formatMoney(remaining)} is left to pay.`, { remainingCents: remaining });
-  if (amountCents < Math.min(100, remaining)) throw new AppError(400, 'too_little', 'The smallest payment is $1.00.');
+  if (amountCents > remaining) throw conflict('too_much', 'That is more than what is left to pay.', { remainingCents: remaining });
   const business = (await db.businesses.findOne({ _id: invoice.businessId }))!;
+  const least = Math.min(leastPayment[business.currency], remaining);
+  if (amountCents < least) throw new AppError(400, 'too_little', 'That is less than the smallest payment.', { leastCents: least });
 
   // Saved before calling the payment service, so an answer that gets lost still leaves a trace here.
   const id = newId('chk');
@@ -49,7 +50,7 @@ export async function startCheckout(db: Db, config: Config, token: string, amoun
   try {
     const made = await createCheckout(config, {
       reference: id, amountCents, currency: business.currency,
-      description: `${business.name}, invoice ${invoice.number}`, returnUrl: `${config.publicUrl}/pay/${token}?checkout=${id}`,
+      description: `${business.name}, ${invoice.number}`, returnUrl: `${config.publicUrl}/pay/${token}?checkout=${id}`,
     });
     await db.checkouts.updateOne({ _id: id }, { $set: { providerId: made.id, url: made.url } });
     // If the notice about this payment never arrives, this job asks for the result instead.
@@ -99,10 +100,9 @@ export async function recordPayment(db: Db, paid: PaidCheckout): Promise<{ outco
       await db.checkouts.updateOne({ _id: checkout._id }, { $set: { status: 'paid' } }, { session });
       await post(db, session, {
         businessId, key: `payment:${paid.paymentId}`, kind: 'payment', ref: invoice._id, by: invoice.customer.name, at,
-        memo: `Payment for invoice ${invoice.number}`,
+        memo: invoice.number!,
       }, book.payment(split, applied, excess));
-      await note(db, session, businessId, invoice.customer.name, invoice._id,
-        `Paid ${formatMoney(paid.amountCents, business.currency)} on invoice ${invoice.number}` + (excess ? `. ${formatMoney(excess, business.currency)} too much is held to give back` : ''));
+      await note(db, session, businessId, invoice.customer.name, invoice._id, { what: 'payment', number: invoice.number!, cents: paid.amountCents, ...(excess && { excessCents: excess }) });
       return { outcome: 'recorded' as const, businessId };
     });
   } catch (e) {

@@ -1,6 +1,5 @@
 import type { ClientSession } from 'mongodb';
 import type { Split } from '../shared/money.ts';
-import { formatMoney } from '../shared/money.ts';
 import { newId, type Db } from './db.ts';
 import { AppError, conflict } from './errors.ts';
 import type { AccountCode, Entry, EntryLine } from './types.ts';
@@ -71,7 +70,7 @@ export async function post(db: Db, session: ClientSession, meta: Omit<Entry, '_i
     const account = await db.accounts.findOne({ _id }, { session });
     if (!account) throw new Error(`Account ${_id} is missing`);
     const short = -change - account.balanceCents;
-    throw conflict('tank_short', `The ${chart[line.account].name.toLowerCase()} is short by ${formatMoney(short)}. Nothing was moved.`, {
+    throw conflict('tank_short', `The ${chart[line.account].name.toLowerCase()} doesn’t hold enough. Nothing was moved.`, {
       account: line.account, needCents: -change, haveCents: account.balanceCents, shortCents: short,
     });
   }

@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { can, type Permission } from '../../shared/roles.ts';
 import { api, useAction, useMe, type Me } from './api.ts';
+import { CurrencyOf, LangSwitch, useWords } from './lang.tsx';
 import { Loading, Problem } from './ui.tsx';
+import type { Words } from './words/id.ts';
 
 export const Logo = ({ to = '/' }: { to?: string }) => (
   <Link to={to} className="logo">
@@ -13,32 +15,34 @@ export const Logo = ({ to = '/' }: { to?: string }) => (
 );
 
 /** The main pipe. It runs along the top of every page, and on the overview a branch comes down from it. */
-export const TopBar = ({ children }: { children: ReactNode }) => (
-  <header className="main-pipe"><div className="page main-in"><Logo /><nav className="wide-nav always" aria-label="Main">{children}</nav></div></header>
-);
+export const TopBar = () => <header className="main-pipe"><div className="page main-in"><Logo /><LangSwitch /></div></header>;
 
-export const Footer = () => (
-  <footer className="page foot">
-    <div>
-      <p className="maker">Talang is made by <a href="https://www.linkedin.com/in/mvivaldirasyid/">vivaldi-rasyid</a></p>
-      <p className="foot-links"><Link to="/api-reference">API reference</Link></p>
-    </div>
-    <p className="fine">A portfolio project. The business, the people and the money are invented, and nothing here is tax advice.</p>
-  </footer>
-);
+export function Footer() {
+  const w = useWords();
+  return (
+    <footer className="page foot">
+      <div>
+        <p className="maker">{w.footer.maker} <a href="https://www.linkedin.com/in/mvivaldirasyid/">vivaldi-rasyid</a></p>
+        <p className="foot-links"><Link to="/api-reference">{w.footer.api}</Link></p>
+      </div>
+      <p className="fine">{w.footer.fine}</p>
+    </footer>
+  );
+}
 
-const pages: { to: string; name: string; needs: Permission }[] = [
-  { to: '/app', name: 'Overview', needs: 'overview.read' },
-  { to: '/app/hours', name: 'Hours and pay', needs: 'hours.own' },
-  { to: '/app/invoices', name: 'Invoices', needs: 'invoices.read' },
-  { to: '/app/pay', name: 'Crew pay', needs: 'payroll.read' },
-  { to: '/app/books', name: 'Books', needs: 'ledger.read' },
-  { to: '/app/status', name: 'Status', needs: 'status.read' },
-  { to: '/app/settings', name: 'Settings', needs: 'settings.write' },
+const pages: { to: string; name: keyof Words['shell']['nav']; needs: Permission }[] = [
+  { to: '/app', name: 'overview', needs: 'overview.read' },
+  { to: '/app/hours', name: 'hours', needs: 'hours.own' },
+  { to: '/app/invoices', name: 'invoices', needs: 'invoices.read' },
+  { to: '/app/pay', name: 'pay', needs: 'payroll.read' },
+  { to: '/app/books', name: 'books', needs: 'ledger.read' },
+  { to: '/app/status', name: 'status', needs: 'status.read' },
+  { to: '/app/settings', name: 'settings', needs: 'settings.write' },
 ];
 const homeOf = (me: Me) => (me.role === 'crew' ? '/app/hours' : '/app');
 
 export function Shell() {
+  const w = useWords();
   const me = useMe();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -55,32 +59,36 @@ export function Shell() {
   const mine = pages.filter((p) => can(me.data.role, p.needs));
   const here = pages.findLast((p) => pathname === p.to || pathname.startsWith(`${p.to}/`));
   if (here && !can(me.data.role, here.needs)) return <Navigate to={homeOf(me.data)} replace />;
-  const links = mine.map((p) => <NavLink key={p.to} to={p.to} end={p.to === '/app'}>{p.name}</NavLink>);
+  const links = mine.map((p) => <NavLink key={p.to} to={p.to} end={p.to === '/app'}>{w.shell.nav[p.name]}</NavLink>);
 
   return (
-    <>
-      <a href="#main" className="skip">Skip to content</a>
+    <CurrencyOf value={me.data.business.currency}>
+      <a href="#main" className="skip">{w.skip}</a>
       <div className="demo-bar"><div className="page">
-        <p>{me.data.business.name}, an invented business</p>
-        <label>View as{' '}
+        <p>{w.shell.demo(me.data.business.name)}</p>
+        <label>{w.shell.as}{' '}
           <select value={me.data.memberId} disabled={viewAs.isPending} onChange={(e) => viewAs.mutate(e.target.value)}>
-            {me.data.members.map((m) => <option key={m._id} value={m._id}>{m.name}, {m.job.toLowerCase()}</option>)}
+            {me.data.members.map((m) => <option key={m._id} value={m._id}>{m.job}: {m.name}</option>)}
           </select>
         </label>
-        <button className="link" onClick={() => leave.mutate()}>Leave demo</button>
+        <LangSwitch />
+        <button className="link" onClick={() => leave.mutate()}>{w.shell.leave}</button>
       </div></div>
       <header className="main-pipe">
         <div className="page main-in">
           <Logo to={homeOf(me.data)} />
-          <nav aria-label="Main" className="wide-nav">{links}</nav>
-          <details className="menu" ref={menu}><summary>Menu</summary><nav aria-label="Main">{links}</nav></details>
+          <nav aria-label={w.mainNav} className="wide-nav">{links}</nav>
+          <details className="menu" ref={menu}
+            onKeyDown={(e) => { if (e.key === 'Escape') { menu.current?.removeAttribute('open'); menu.current?.querySelector('summary')?.focus(); } }}>
+            <summary>{w.menu}</summary><nav aria-label={w.mainNav}>{links}</nav>
+          </details>
         </div>
       </header>
       <main id="main" className="page" tabIndex={-1}>
         <Problem error={viewAs.error ?? leave.error} />
-        <Suspense fallback={<p className="loading" role="status">Loading</p>}><Outlet key={me.data.memberId} /></Suspense>
+        <Suspense fallback={<p className="loading" role="status">{w.loading}</p>}><Outlet key={me.data.memberId} /></Suspense>
       </main>
       <Footer />
-    </>
+    </CurrencyOf>
   );
 }

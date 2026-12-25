@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, dayIn, daysBetween, isDay } from '../shared/dates.ts';
-import { divRound, invoiceTotals, parseMoney, payFor, splitPayment } from '../shared/money.ts';
+import { divRound, formatMoney, invoiceTotals, parseHundredths, parseMoney, payFor, splitPayment } from '../shared/money.ts';
 
 const rnd = (max: number) => Math.floor(Math.random() * max);
 
@@ -54,4 +54,16 @@ test('dates follow the business, not the server', () => {
   assert.equal(addDays('2028-02-28', 1), '2028-02-29');
   assert.equal(daysBetween('2026-03-30', '2026-04-10'), 11);
   assert.equal(isDay('2026-02-30'), false);
+});
+
+test('rupiah has no smaller coin, and its thousands are marked with dots', () => {
+  assert.equal(formatMoney(1_250_000, 'IDR').replace(/\s/g, ' '), 'Rp 1.250.000');
+  assert.equal(parseMoney('Rp 1.250.000', 'IDR'), 1_250_000);
+  assert.equal(parseMoney('85000', 'IDR'), 85_000);
+  for (const bad of ['', '1,5', '85rb', '12.34', '-5']) assert.equal(parseMoney(bad, 'IDR'), null, bad);
+});
+
+test('quantities and percentages take a comma or a dot', () => {
+  for (const [text, n] of [['2.5', 250], ['2,5', 250], ['11', 1100], ['1.000', 100_000], ['1,000', 100_000]] as const) assert.equal(parseHundredths(text), n, text);
+  for (const bad of ['', 'x', '1,2,3', '-1']) assert.equal(parseHundredths(bad), null, bad);
 });

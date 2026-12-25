@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { ClientSession } from 'mongodb';
 import { z } from 'zod';
 import { addDays, dayIn, daysBetween } from '../shared/dates.ts';
-import { formatMoney, invoiceTotals, lineTotal, MAX_CENTS } from '../shared/money.ts';
+import { invoiceTotals, lineTotal, MAX_CENTS } from '../shared/money.ts';
 import { note, type Actor } from './actor.ts';
 import { inTransaction, newId, type Db } from './db.ts';
 import { AppError, conflict, notFound } from './errors.ts';
@@ -17,7 +17,7 @@ export const invoiceInput = z.strictObject({
   lines: z.array(z.strictObject({
     description: z.string().trim().min(1, 'Say what each line is for.').max(200),
     qty: z.int().min(1).max(1_000_000),
-    unitCents: z.int().min(0).max(100_000_000),
+    unitCents: z.int().min(0).max(MAX_CENTS),
   })).min(1, 'Add at least one line.').max(50),
   dueInDays: z.int().min(0).max(120),
   note: z.string().trim().max(500).default(''),
@@ -50,7 +50,7 @@ async function resolveCustomer(db: Db, session: ClientSession, businessId: strin
 
 function priced(input: InvoiceInput, taxRateBp: number) {
   const totals = invoiceTotals(input.lines, taxRateBp);
-  if (totals.totalCents > MAX_CENTS) throw new AppError(400, 'too_large', `An invoice can be at most ${formatMoney(MAX_CENTS)}.`);
+  if (totals.totalCents > MAX_CENTS) throw new AppError(400, 'too_large', 'That is more than an invoice can hold.', { mostCents: MAX_CENTS });
   return { lines: input.lines, note: input.note, dueInDays: input.dueInDays, taxRateBp, ...totals };
 }
 
@@ -64,7 +64,7 @@ export async function createInvoice(db: Db, actor: Actor, input: InvoiceInput) {
       issuedOn: null, dueOn: null, payToken: null, reminders: [], createdAt: new Date(), createdBy: actor.memberId,
     };
     await db.invoices.insertOne(invoice, { session });
-    await note(db, session, actor.businessId, actor.name, invoice._id, 'Wrote the draft');
+    await note(db, session, actor.businessId, actor.name, invoice._id, { what: 'draft_written' });
     return { id: invoice._id };
   });
 }
@@ -114,9 +114,9 @@ export async function sendInvoice(db: Db, actor: Actor, id: string) {
     }, { session });
     await post(db, session, {
       businessId: actor.businessId, key: `sent:${id}`, kind: 'invoice_sent', ref: id, by: actor.name, at: new Date(),
-      memo: `Invoice ${number} to ${invoice.customer.name}`,
+      memo: `${number}, ${invoice.customer.name}`,
     }, book.invoiceSent(invoice));
-    await note(db, session, actor.businessId, actor.name, id, `Sent invoice ${number} for ${formatMoney(invoice.totalCents, business.currency)}`);
+    await note(db, session, actor.businessId, actor.name, id, { what: 'invoice_sent', number, cents: invoice.totalCents });
     return { id, number };
   });
 }
@@ -129,9 +129,9 @@ export async function voidInvoice(db: Db, actor: Actor, id: string) {
     await db.invoices.updateOne({ _id: id, status: 'sent' }, { $set: { status: 'void' }, $inc: { version: 1 } }, { session });
     await post(db, session, {
       businessId: actor.businessId, key: `void:${id}`, kind: 'invoice_void', ref: id, by: actor.name, at: new Date(),
-      memo: `Voided invoice ${invoice.number}`,
+      memo: invoice.number!,
     }, book.invoiceVoid(invoice));
-    await note(db, session, actor.businessId, actor.name, id, `Voided invoice ${invoice.number}`);
+    await note(db, session, actor.businessId, actor.name, id, { what: 'invoice_voided', number: invoice.number! });
     return { id };
   });
 }
@@ -154,7 +154,7 @@ export async function invoiceDetail(db: Db, actor: Actor, id: string) {
   return {
     invoice: invoiceView(invoice, dayIn(actor.business.timeZone)),
     payments: payments.map(({ _id, amountCents, excessCents, split, at }) => ({ _id, amountCents, excessCents, split, at })),
-    activity: activity.map(({ _id, who, text, at }) => ({ _id, who, text, at })),
+    activity: activity.map(({ _id, who, did, at }) => ({ _id, who, did, at })),
   };
 }
 

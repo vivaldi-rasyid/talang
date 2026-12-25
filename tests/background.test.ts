@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
-import { readByRules, suggestDraft } from '../server/drafts.ts';
+import { readByRules, readIndonesian, suggestDraft } from '../server/drafts.ts';
 import { addJob, MAX_ATTEMPTS, retryJob, runDueJobs, type Handlers } from '../server/jobs.ts';
 import { scanReminders } from '../server/reminders.ts';
 import { addDays, dayIn } from '../shared/dates.ts';
@@ -104,4 +104,15 @@ test('a model’s answer is checked, and rules take over when it fails', async (
     reply = bad;
     assert.equal((await suggestDraft(ai, quiet, message, customers)).readBy, 'rules');
   }
+});
+
+test('the rules read an Indonesian message, with prices in rupiah', async () => {
+  const text = 'Halo Kafe Kenanga, pekerjaan sudah selesai. 2,5 jam ongkos tukang @85.000/jam, 2 stop kran 24.500 per buah, pipa 1,2 jt dan kran wastafel baru Rp310rb. Mohon dibayar dalam 7 hari.';
+  const d = await suggestDraft(config, quiet, text, [{ _id: 'c1', name: 'Klinik Gigi Melati' }, { _id: 'c2', name: 'Kafe Kenanga' }], 'IDR');
+  assert.equal(d.customerId, 'c2');
+  assert.equal(d.dueInDays, 7);
+  assert.deepEqual(d.lines.map((l) => [l.description, l.qty, l.unitCents, l.check]), [
+    ['Ongkos tukang', 250, 85_000, false], ['Stop kran', 200, 24_500, false], ['Pipa', 100, 1_200_000, false], ['Kran wastafel baru', 100, 310_000, false],
+  ]);
+  assert.deepEqual(readIndonesian('Besok jam 9 saya ke sana, 2 orang').lines, []);
 });

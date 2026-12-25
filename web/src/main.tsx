@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { ApiError } from './api.ts';
 import { Shell } from './shell.tsx';
+import { useWords } from './lang.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
 
@@ -27,11 +28,13 @@ const queries = new QueryClient({
   defaultOptions: { queries: { staleTime: 2000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } },
 });
 
+const Loader = () => <p className="loading" role="status">{useWords().loading}</p>;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
       <BrowserRouter>
-        <Suspense fallback={<p className="loading" role="status">Loading</p>}>
+        <Suspense fallback={<Loader />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/pay/:token" element={<Customer />} />
